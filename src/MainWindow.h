@@ -1,9 +1,11 @@
 #ifndef MODSTATION_MAINWINDOW_H
 #define MODSTATION_MAINWINDOW_H
 
+#include <QKeySequence>
 #include <QMainWindow>
 
-class QLabel;
+class QAction;
+class QMenu;
 
 class MainWindow : public QMainWindow
 {
@@ -13,7 +15,11 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
 
 private:
-    QLabel *statusLabel;
+    void createMenusAndToolBar();
+    void createStatusBar();
+
+    QAction *addPlaceholder(QMenu *menu, const QString &text,
+                            const QKeySequence &shortcut = {});
 };
 
 #endif

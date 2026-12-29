@@ -15,6 +15,7 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
 
 add_executable(modstation
     src/main.cpp
+    src/MainWindow.h
     src/MainWindow.cpp
 )
 
