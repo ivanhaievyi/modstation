@@ -1,11 +1,13 @@
 #ifndef MODSTATION_MAINWINDOW_H
 #define MODSTATION_MAINWINDOW_H
 
-#include <QKeySequence>
+#include "ModInfo.h"
+
 #include <QMainWindow>
 
-class QAction;
-class QMenu;
+class ModDetails;
+class QLabel;
+class QTreeWidget;
 
 class MainWindow : public QMainWindow
 {
@@ -15,11 +17,15 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
 
 private:
-    void createMenusAndToolBar();
-    void createStatusBar();
+    void chooseGameFolder();
+    void loadMods(const QString &gameFolder);
+    void showSelectedMod();
 
-    QAction *addPlaceholder(QMenu *menu, const QString &text,
-                            const QKeySequence &shortcut = {});
+    QLabel *gameFolderLabel;
+    QTreeWidget *modList;
+    QLabel *modCount;
+    ModDetails *details;
+    QList<ModInfo> mods;
 };
 
 #endif

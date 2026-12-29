@@ -1,112 +1,112 @@
 #include "MainWindow.h"
 
-#include <QAction>
+#include "GameFolder.h"
+#include "ModDetails.h"
+
 #include <QApplication>
-#include <QComboBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QHBoxLayout>
 #include <QLabel>
-#include <QMenu>
-#include <QMenuBar>
-#include <QStatusBar>
-#include <QToolBar>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSplitter>
+#include <QTreeWidget>
+#include <QVBoxLayout>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
+    , gameFolderLabel(new QLabel)
+    , modList(new QTreeWidget)
+    , modCount(new QLabel)
+    , details(new ModDetails)
 {
     setWindowTitle(QApplication::applicationName());
-    resize(1280, 800);
+    resize(900, 600);
 
-    createMenusAndToolBar();
-    createStatusBar();
+    auto *chooseButton = new QPushButton("Choose folder...");
+    auto *folderRow = new QHBoxLayout;
+    folderRow->addWidget(new QLabel("X4 folder:"));
+    folderRow->addWidget(gameFolderLabel, 1);
+    folderRow->addWidget(chooseButton);
+
+    modList->setHeaderLabels({"Mod", "Version"});
+    modList->setRootIsDecorated(false);
+    modList->setColumnWidth(0, 230);
+
+    auto *listSide = new QWidget;
+    auto *listLayout = new QVBoxLayout(listSide);
+    listLayout->addWidget(modList, 1);
+    listLayout->addWidget(modCount);
+
+    auto *splitter = new QSplitter;
+    splitter->addWidget(listSide);
+    splitter->addWidget(details);
+    splitter->setStretchFactor(1, 1);
+    splitter->setSizes({330, 570});
+
+    auto *central = new QWidget;
+    auto *layout = new QVBoxLayout(central);
+    layout->addLayout(folderRow);
+    layout->addWidget(splitter, 1);
+    setCentralWidget(central);
+
+    connect(chooseButton, &QPushButton::clicked, this, &MainWindow::chooseGameFolder);
+    connect(modList, &QTreeWidget::currentItemChanged, this, &MainWindow::showSelectedMod);
+
+    loadMods(GameFolder::find());
 }
 
-void MainWindow::createMenusAndToolBar()
+void MainWindow::chooseGameFolder()
 {
-    auto *toolBar = addToolBar("Main toolbar");
-    toolBar->setObjectName("MainToolBar");
-
-    QMenu *file = menuBar()->addMenu("&File");
-    QAction *newMod = addPlaceholder(file, "&New mod...", QKeySequence::New);
-    QAction *openMod = addPlaceholder(file, "&Open mod...", QKeySequence::Open);
-    addPlaceholder(file, "New &file in mod...");
-    addPlaceholder(file, "&Close mod");
-    file->addSeparator();
-    QAction *save = addPlaceholder(file, "&Save", QKeySequence::Save);
-    QAction *saveAll = addPlaceholder(file, "Save a&ll", QKeySequence("Ctrl+Shift+S"));
-    file->addSeparator();
-    file->addAction("E&xit", this, &QWidget::close);
-
-    QMenu *edit = menuBar()->addMenu("&Edit");
-    QAction *undo = addPlaceholder(edit, "&Undo");
-    QAction *redo = addPlaceholder(edit, "&Redo");
-    edit->addSeparator();
-    addPlaceholder(edit, "Cu&t");
-    addPlaceholder(edit, "&Copy");
-    addPlaceholder(edit, "&Paste");
-    addPlaceholder(edit, "&Delete");
-    edit->addSeparator();
-    addPlaceholder(edit, "&Find...");
-    addPlaceholder(edit, "Find in all &mods...");
-
-    QMenu *view = menuBar()->addMenu("&View");
-    view->addAction(toolBar->toggleViewAction());
-
-    QMenu *mod = menuBar()->addMenu("&Mod");
-    QAction *check = addPlaceholder(mod, "&Check for problems");
-    QAction *install = addPlaceholder(mod, "&Install to game");
-    addPlaceholder(mod, "&Remove from game");
-    mod->addSeparator();
-    addPlaceholder(mod, "&Package for release...");
-    addPlaceholder(mod, "Open mod &folder");
-
-    QMenu *git = menuBar()->addMenu("&Git");
-    addPlaceholder(git, "C&lone...");
-    addPlaceholder(git, "Create &repository");
-    git->addSeparator();
-    addPlaceholder(git, "&Commit...");
-    addPlaceholder(git, "&Pull");
-    addPlaceholder(git, "Pu&sh");
-    git->addSeparator();
-    addPlaceholder(git, "New &branch...");
-    addPlaceholder(git, "S&witch branch...");
-
-    QMenu *game = menuBar()->addMenu("Ga&me");
-    QAction *launch = addPlaceholder(game, "&Start X4");
-    addPlaceholder(game, "&Installed mods...");
-    addPlaceholder(game, "Save &games...");
-    game->addSeparator();
-    addPlaceholder(game, "Open game &folder");
-
-    QMenu *help = menuBar()->addMenu("&Help");
-    addPlaceholder(help, "&Documentation");
-    addPlaceholder(help, "&About");
-
-    toolBar->addActions({newMod, openMod, save, saveAll});
-    toolBar->addSeparator();
-    toolBar->addActions({undo, redo});
-    toolBar->addSeparator();
-    // The mod that Check, Install and the Git menu act on.
-    toolBar->addWidget(new QLabel(" Active mod: "));
-    auto *activeMod = new QComboBox;
-    activeMod->addItems({"Example mod 1", "Example mod 2"});
-    toolBar->addWidget(activeMod);
-    toolBar->addActions({check, install, launch});
+    const QString folder = QFileDialog::getExistingDirectory(this, "Choose the X4: Foundations folder");
+    if (folder.isEmpty())
+        return;
+    if (!GameFolder::isValid(folder)) {
+        QMessageBox::warning(this, "X4 not found", "That folder does not contain X4.exe.");
+        return;
+    }
+    GameFolder::remember(folder);
+    loadMods(folder);
 }
 
-void MainWindow::createStatusBar()
+void MainWindow::loadMods(const QString &gameFolder)
 {
-    statusBar()->showMessage("Ready");
-    statusBar()->addPermanentWidget(new QLabel("Branch: -"));
-    statusBar()->addPermanentWidget(new QLabel("X4 folder: not set"));
-    statusBar()->addPermanentWidget(new QLabel("Game: not checked"));
+    modList->clear();
+    details->clear();
+    mods.clear();
+
+    if (gameFolder.isEmpty()) {
+        gameFolderLabel->setText("Not found. Choose the folder that contains X4.exe.");
+        modCount->clear();
+        return;
+    }
+
+    gameFolderLabel->setText(QDir::toNativeSeparators(gameFolder));
+    mods = readInstalledMods(gameFolder);
+
+    int dlcCount = 0;
+    for (int i = 0; i < mods.size(); ++i) {
+        if (mods[i].isOfficialDlc()) {
+            ++dlcCount;
+            continue;
+        }
+        auto *item = new QTreeWidgetItem(modList, {mods[i].name, mods[i].version});
+        item->setData(0, Qt::UserRole, i);
+    }
+    modCount->setText(QString("Mods: %1 (official DLCs not listed: %2)")
+                          .arg(modList->topLevelItemCount()).arg(dlcCount));
+    modList->setCurrentItem(modList->topLevelItem(0));
 }
 
-// Adds a menu item for a feature that does not exist yet.
-QAction *MainWindow::addPlaceholder(QMenu *menu, const QString &text, const QKeySequence &shortcut)
+void MainWindow::showSelectedMod()
 {
-    QAction *action = menu->addAction(text);
-    action->setShortcut(shortcut);
-    connect(action, &QAction::triggered, this, [this, action] {
-        statusBar()->showMessage(action->toolTip() + ": not available yet", 4000);
-    });
-    return action;
+    const QTreeWidgetItem *item = modList->currentItem();
+    if (!item)
+        return;
+
+    QSet<QString> installedIds;
+    for (const ModInfo &mod : mods)
+        installedIds << mod.id.toLower();
+    details->showMod(mods[item->data(0, Qt::UserRole).toInt()], installedIds);
 }

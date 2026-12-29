@@ -17,6 +17,12 @@ add_executable(modstation
     src/main.cpp
     src/MainWindow.h
     src/MainWindow.cpp
+    src/GameFolder.h
+    src/GameFolder.cpp
+    src/ModInfo.h
+    src/ModInfo.cpp
+    src/ModDetails.h
+    src/ModDetails.cpp
 )
 
 target_include_directories(modstation PRIVATE src)
