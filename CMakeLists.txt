@@ -23,10 +23,22 @@ add_executable(modstation
     src/ModInfo.cpp
     src/ModDetails.h
     src/ModDetails.cpp
+    src/FileSource.h
+    src/FileSource.cpp
+    src/XmlDocument.h
+    src/XmlDocument.cpp
+    src/XmlPatch.h
+    src/XmlPatch.cpp
+    src/GameData.h
+    src/GameData.cpp
+    src/ModChanges.h
+    src/ModChanges.cpp
+    src/ChangesView.h
+    src/ChangesView.cpp
 )
 
 target_include_directories(modstation PRIVATE src)
-target_link_libraries(modstation PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
+target_link_libraries(modstation PRIVATE Qt${QT_VERSION_MAJOR}::Widgets msxml6 ole32 oleaut32 shlwapi)
 
 set_target_properties(modstation PROPERTIES
     WIN32_EXECUTABLE ON

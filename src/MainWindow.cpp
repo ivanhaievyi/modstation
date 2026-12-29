@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include "ChangesView.h"
 #include "GameFolder.h"
 #include "ModDetails.h"
 
@@ -11,6 +12,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSplitter>
+#include <QTabWidget>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -20,9 +22,10 @@ MainWindow::MainWindow(QWidget *parent)
     , modList(new QTreeWidget)
     , modCount(new QLabel)
     , details(new ModDetails)
+    , changes(new ChangesView)
 {
     setWindowTitle(QApplication::applicationName());
-    resize(900, 600);
+    resize(1100, 700);
 
     auto *chooseButton = new QPushButton("Choose folder...");
     auto *folderRow = new QHBoxLayout;
@@ -39,11 +42,15 @@ MainWindow::MainWindow(QWidget *parent)
     listLayout->addWidget(modList, 1);
     listLayout->addWidget(modCount);
 
+    auto *tabs = new QTabWidget;
+    tabs->addTab(details, "Details");
+    tabs->addTab(changes, "Changes");
+
     auto *splitter = new QSplitter;
     splitter->addWidget(listSide);
-    splitter->addWidget(details);
+    splitter->addWidget(tabs);
     splitter->setStretchFactor(1, 1);
-    splitter->setSizes({330, 570});
+    splitter->setSizes({330, 770});
 
     auto *central = new QWidget;
     auto *layout = new QVBoxLayout(central);
@@ -75,6 +82,7 @@ void MainWindow::loadMods(const QString &gameFolder)
     modList->clear();
     details->clear();
     mods.clear();
+    changes->setGame(gameFolder, {});
 
     if (gameFolder.isEmpty()) {
         gameFolderLabel->setText("Not found. Choose the folder that contains X4.exe.");
@@ -84,6 +92,7 @@ void MainWindow::loadMods(const QString &gameFolder)
 
     gameFolderLabel->setText(QDir::toNativeSeparators(gameFolder));
     mods = readInstalledMods(gameFolder);
+    changes->setGame(gameFolder, mods);
 
     int dlcCount = 0;
     for (int i = 0; i < mods.size(); ++i) {
@@ -108,5 +117,7 @@ void MainWindow::showSelectedMod()
     QSet<QString> installedIds;
     for (const ModInfo &mod : mods)
         installedIds << mod.id.toLower();
-    details->showMod(mods[item->data(0, Qt::UserRole).toInt()], installedIds);
+    const ModInfo &mod = mods[item->data(0, Qt::UserRole).toInt()];
+    details->showMod(mod, installedIds);
+    changes->showMod(mod);
 }

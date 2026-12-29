@@ -5,6 +5,7 @@
 
 #include <QMainWindow>
 
+class ChangesView;
 class ModDetails;
 class QLabel;
 class QTreeWidget;
@@ -25,6 +26,7 @@ private:
     QTreeWidget *modList;
     QLabel *modCount;
     ModDetails *details;
+    ChangesView *changes;
     QList<ModInfo> mods;
 };
 
