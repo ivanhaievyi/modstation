@@ -1,5 +1,5 @@
 # modstation
-A modding tool for X4: Foundations (video-game).
+A modding tool for [X4: Foundations](https://www.egosoft.com/games/x4/info_en.php) (video-game).
 
 # Disclaimer
 This is an unofficial fan project. It is not affiliated with, endorsed, or supported by Egosoft. 
