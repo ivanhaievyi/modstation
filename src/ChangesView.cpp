@@ -13,9 +13,14 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 struct ChangesView::Job
 {
     std::atomic_bool cancelled{false};
+    bool outdated = false;
+    bool display = false;
+    ModInfo mod;
     std::shared_ptr<GameData> game;
     QList<ModChange> changes;
 };
@@ -114,17 +119,28 @@ ChangesView::~ChangesView()
 {
     waiting = false;
     stopJob();
-    if (thread)
+    if (thread) {
+        thread->disconnect(this);
         thread->wait();
+        delete thread;
+    }
 }
 
 void ChangesView::setGame(const QString &newGameFolder, const QList<ModInfo> &newExtensions)
 {
     stopJob();
+    if (job)
+        job->outdated = true;
     clear();
     gameFolder = newGameFolder;
     extensions = newExtensions;
     game.reset();
+    uncounted.clear();
+    for (const ModInfo &extension : extensions) {
+        if (!extension.isOfficialDlc())
+            uncounted << extension;
+    }
+    startNextJob();
 }
 
 void ChangesView::showMod(const ModInfo &mod)
@@ -133,10 +149,8 @@ void ChangesView::showMod(const ModInfo &mod)
     summary->setText("Reading changes...");
     wanted = mod;
     waiting = true;
-    if (thread)
-        stopJob();
-    else
-        startJob();
+    stopJob();
+    startNextJob();
 }
 
 void ChangesView::clear()
@@ -159,31 +173,54 @@ void ChangesView::stopJob()
         job->cancelled = true;
 }
 
-void ChangesView::startJob()
+void ChangesView::startNextJob()
 {
-    waiting = false;
+    if (thread)
+        return;
+    if (waiting) {
+        waiting = false;
+        startJob(wanted, true);
+    } else if (!uncounted.isEmpty()) {
+        startJob(uncounted.first(), false);
+    }
+}
+
+void ChangesView::startJob(const ModInfo &mod, bool display)
+{
     job = std::make_shared<Job>();
+    job->mod = mod;
+    job->display = display;
     job->game = game;
 
-    thread = QThread::create([job = job, folder = gameFolder, extensions = extensions, mod = wanted] {
+    thread = QThread::create([job = job, folder = gameFolder, extensions = extensions] {
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         if (!job->game)
             job->game = std::make_shared<GameData>(folder, extensions);
-        job->changes = readModChanges(*job->game, mod, job->cancelled);
+        job->changes = readModChanges(*job->game, job->mod, job->cancelled);
         CoUninitialize();
     });
-    connect(thread, &QThread::finished, this, [this, folder = gameFolder] {
-        thread->deleteLater();
-        thread = nullptr;
-        const std::shared_ptr<Job> finished = std::move(job);
-        if (folder == gameFolder)
-            game = finished->game;
-        if (waiting)
-            startJob();
-        else if (!finished->cancelled)
+    connect(thread, &QThread::finished, this, &ChangesView::finishJob);
+    thread->start(display ? QThread::NormalPriority : QThread::LowPriority);
+}
+
+void ChangesView::finishJob()
+{
+    thread->deleteLater();
+    thread = nullptr;
+    const std::shared_ptr<Job> finished = std::move(job);
+    if (!finished->outdated)
+        game = finished->game;
+
+    if (!finished->cancelled) {
+        const QString folder = finished->mod.folder;
+        const auto applied = std::count_if(finished->changes.cbegin(), finished->changes.cend(),
+                                           [](const ModChange &change) { return change.kind != notAppliedKind; });
+        uncounted.removeIf([&](const ModInfo &mod) { return mod.folder == folder; });
+        if (finished->display)
             showChanges(finished->changes);
-    });
-    thread->start();
+        emit changesCounted(folder, int(applied));
+    }
+    startNextJob();
 }
 
 void ChangesView::showChanges(const QList<ModChange> &newChanges)

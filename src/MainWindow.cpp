@@ -8,21 +8,35 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
+#include <QLocale>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSettings>
 #include <QSplitter>
 #include <QTabWidget>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+namespace {
+const char geometryKey[] = "window/geometry";
+const char splitterKey[] = "window/splitter";
+const char tabKey[] = "window/tab";
+const char lastModKey[] = "window/lastMod";
+}
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , gameFolderLabel(new QLabel)
+    , modSearch(new QLineEdit)
     , modList(new QTreeWidget)
     , modCount(new QLabel)
     , details(new ModDetails)
     , changes(new ChangesView)
+    , tabs(new QTabWidget)
+    , splitter(new QSplitter)
 {
     setWindowTitle(QApplication::applicationName());
     resize(1100, 700);
@@ -33,24 +47,28 @@ MainWindow::MainWindow(QWidget *parent)
     folderRow->addWidget(gameFolderLabel, 1);
     folderRow->addWidget(chooseButton);
 
-    modList->setHeaderLabels({"Mod", "Version"});
+    modSearch->setPlaceholderText("Search mods");
+    modSearch->setClearButtonEnabled(true);
+
+    modList->setHeaderLabels({"Mod", "Version", "Changes"});
     modList->setRootIsDecorated(false);
-    modList->setColumnWidth(0, 230);
+    modList->header()->setStretchLastSection(false);
+    modList->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    modList->header()->setSectionResizeMode(0, QHeaderView::Stretch);
 
     auto *listSide = new QWidget;
     auto *listLayout = new QVBoxLayout(listSide);
+    listLayout->addWidget(modSearch);
     listLayout->addWidget(modList, 1);
     listLayout->addWidget(modCount);
 
-    auto *tabs = new QTabWidget;
     tabs->addTab(details, "Details");
     tabs->addTab(changes, "Changes");
 
-    auto *splitter = new QSplitter;
     splitter->addWidget(listSide);
     splitter->addWidget(tabs);
     splitter->setStretchFactor(1, 1);
-    splitter->setSizes({330, 770});
+    splitter->setSizes({380, 720});
 
     auto *central = new QWidget;
     auto *layout = new QVBoxLayout(central);
@@ -60,7 +78,10 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(chooseButton, &QPushButton::clicked, this, &MainWindow::chooseGameFolder);
     connect(modList, &QTreeWidget::currentItemChanged, this, &MainWindow::showSelectedMod);
+    connect(modSearch, &QLineEdit::textChanged, this, &MainWindow::filterMods);
+    connect(changes, &ChangesView::changesCounted, this, &MainWindow::showChangeCount);
 
+    restoreWindow();
     loadMods(GameFolder::find());
 }
 
@@ -100,12 +121,21 @@ void MainWindow::loadMods(const QString &gameFolder)
             ++dlcCount;
             continue;
         }
-        auto *item = new QTreeWidgetItem(modList, {mods[i].name, mods[i].version});
+        auto *item = new QTreeWidgetItem(modList, {mods[i].name, mods[i].version, "..."});
+        item->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
         item->setData(0, Qt::UserRole, i);
     }
     modCount->setText(QString("Mods: %1 (official DLCs not listed: %2)")
                           .arg(modList->topLevelItemCount()).arg(dlcCount));
-    modList->setCurrentItem(modList->topLevelItem(0));
+
+    const QString lastMod = QSettings().value(lastModKey).toString();
+    QTreeWidgetItem *selected = modList->topLevelItem(0);
+    for (int i = 0; i < modList->topLevelItemCount(); ++i) {
+        if (QDir(modOf(modList->topLevelItem(i)).folder).dirName() == lastMod)
+            selected = modList->topLevelItem(i);
+    }
+    modList->setCurrentItem(selected);
+    filterMods();
 }
 
 void MainWindow::showSelectedMod()
@@ -117,7 +147,52 @@ void MainWindow::showSelectedMod()
     QSet<QString> installedIds;
     for (const ModInfo &mod : mods)
         installedIds << mod.id.toLower();
-    const ModInfo &mod = mods[item->data(0, Qt::UserRole).toInt()];
+    const ModInfo &mod = modOf(item);
     details->showMod(mod, installedIds);
     changes->showMod(mod);
+}
+
+const ModInfo &MainWindow::modOf(const QTreeWidgetItem *item) const
+{
+    return mods[item->data(0, Qt::UserRole).toInt()];
+}
+
+void MainWindow::showChangeCount(const QString &modFolder, int count)
+{
+    for (int i = 0; i < modList->topLevelItemCount(); ++i) {
+        QTreeWidgetItem *item = modList->topLevelItem(i);
+        if (modOf(item).folder == modFolder)
+            item->setText(2, QLocale().toString(count));
+    }
+}
+
+void MainWindow::filterMods()
+{
+    const QString wanted = modSearch->text().trimmed();
+    for (int i = 0; i < modList->topLevelItemCount(); ++i) {
+        QTreeWidgetItem *item = modList->topLevelItem(i);
+        const ModInfo &mod = modOf(item);
+        const bool matches = mod.name.contains(wanted, Qt::CaseInsensitive)
+            || mod.author.contains(wanted, Qt::CaseInsensitive);
+        item->setHidden(!matches);
+    }
+}
+
+void MainWindow::restoreWindow()
+{
+    const QSettings settings;
+    restoreGeometry(settings.value(geometryKey).toByteArray());
+    splitter->restoreState(settings.value(splitterKey).toByteArray());
+    tabs->setCurrentIndex(settings.value(tabKey, 0).toInt());
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    QSettings settings;
+    settings.setValue(geometryKey, saveGeometry());
+    settings.setValue(splitterKey, splitter->saveState());
+    settings.setValue(tabKey, tabs->currentIndex());
+    if (const QTreeWidgetItem *item = modList->currentItem())
+        settings.setValue(lastModKey, QDir(modOf(item).folder).dirName());
+    QMainWindow::closeEvent(event);
 }

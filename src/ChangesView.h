@@ -16,6 +16,8 @@ class QTreeWidgetItem;
 
 class ChangesView : public QWidget
 {
+    Q_OBJECT
+
 public:
     explicit ChangesView(QWidget *parent = nullptr);
     ~ChangesView() override;
@@ -24,10 +26,15 @@ public:
     void showMod(const ModInfo &mod);
     void clear();
 
+signals:
+    void changesCounted(const QString &modFolder, int count);
+
 private:
     struct Job;
 
-    void startJob();
+    void startNextJob();
+    void startJob(const ModInfo &mod, bool display);
+    void finishJob();
     void stopJob();
     void showChanges(const QList<ModChange> &newChanges);
     void showSelectedChange();
@@ -45,6 +52,7 @@ private:
     QList<ModInfo> extensions;
     std::shared_ptr<GameData> game;
     ModInfo wanted;
+    QList<ModInfo> uncounted;
     bool waiting = false;
     std::shared_ptr<Job> job;
     QThread *thread = nullptr;
